@@ -3,17 +3,19 @@ import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { Link } from 'react-router-dom';
 import { useContext } from "react";
-import { AppContext } from "../context/AppContext";
+import { AppContext } from "../context/AppContext"; 
+
+
 
 function Signin({ onToggle }) {
   const { backendUrl, setIsLoggedIn, setUser } = useContext(AppContext)
   // const backendUrl = ""; 
   // const setIsLoggedIn = (status) => console.log(`User logged in status set to: ${status}`);
-  // const setUser = (user) => console.log("User context set to:", user);
+  // const setUser = (user) => console.log("User context set to:", user);  
   const [formData, setFormData] = useState({
     email: "",
     password: "",
-  });
+  });  
 
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
@@ -168,6 +170,7 @@ function Signin({ onToggle }) {
             Sign In
           </button>
         </form>
+        
 
 
 
@@ -205,3 +208,7 @@ function Signin({ onToggle }) {
 }
 
 export default Signin;
+
+
+   
+
