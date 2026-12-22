@@ -26,24 +26,27 @@ const Home = () => {
   const appRef = useRef(null);
 
   useEffect(() => {
-    if (appRef.current) {
-      const tl = gsap.timeline();
+    if (!appRef.current) return;
+    const tl = gsap.timeline();
 
-      tl.fromTo(
-        appRef.current,
-        { opacity: 0, scale: 0.9, y: 30 }, // start smaller + lower
-        {
-          opacity: 1,
-          duration: 1.5,   // fade in first
-          ease: "power2.out",
-        }
-      ).to(appRef.current, {
-        scale: 1,
-        y: 0,
-        duration: 1.2,   // then zoom in smoothly
-        ease: "power3.out",
-      });
-    }
+    tl.fromTo(
+      appRef.current,
+      { opacity: 0, scale: 0.9, y: 30 },
+      {
+        opacity: 1,
+        duration: 1.5,
+        ease: "power2.out",
+      }
+    ).to(appRef.current, {
+      scale: 1,
+      y: 0,
+      duration: 1.2,
+      ease: "power3.out",
+    });
+
+    return () => {
+      tl.kill();
+    };
   }, []);
 
 
@@ -105,6 +108,8 @@ const Home = () => {
               <img
                 src={homePageImage}
                 alt="AI interface"
+                decoding="async"
+                fetchPriority="high"
                 className="w-full h-auto max-h-[360px] object-cover md:object-contain rounded-xl"
               />
             </div>

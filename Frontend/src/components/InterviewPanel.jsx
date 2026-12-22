@@ -1,20 +1,32 @@
-import { useEffect, useRef, useState, useCallback , useContext } from "react";
+import { useEffect, useRef, useState, useCallback, useContext } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-// Import LoaderCircle for a better user experience
-import { PhoneOff, Mic, MicOff, Volume2, LoaderCircle, ShieldAlert } from "lucide-react";
+import {
+  Mic,
+  MicOff,
+  Volume2,
+  LoaderCircle,
+  ShieldAlert,
+} from "lucide-react";
 import Interviewpanel from "../assets/Interviewpanel.mp4";
 import { AppContext } from "../context/AppContext";
+
+const MAX_WARNINGS = 1;
+
+const formatTime = (seconds) => {
+  const m = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const s = String(seconds % 60).padStart(2, "0");
+  return { m, s };
+};
 
 export default function InterviewPanel() {
   const { backendUrl } = useContext(AppContext);
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Destructure sessionId from location.state, where it's passed from the previous page.
   const { questions, duration, sessionId } = location.state || {
     questions: [],
     duration: 30,
-    sessionId: null, // Default to null if not provided
+    sessionId: null,
   };
 
   const [messages, setMessages] = useState([]);
@@ -24,41 +36,79 @@ export default function InterviewPanel() {
   );
   const [listening, setListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  // Declare the isAnalyzing state to track the loading status.
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-
-  // Proctoring State
   const [warnings, setWarnings] = useState(0);
-  // const [proctoringModelIsLoaded, setproctoringModelIsLoaded] = useState(false);
   const [userStream, setUserStream] = useState(null);
-  const MAX_WARNINGS = 1;
 
   const recognitionRef = useRef(null);
   const userVideoRef = useRef(null);
+  const userStreamRef = useRef(null);
+  const listeningRef = useRef(false);
   const currentQuestionIndex = useRef(0);
   const fullTranscriptRef = useRef("");
   const isManuallyStopped = useRef(false);
+  const warningInProgress = useRef(false);
+  const warningTimeoutRef = useRef(null);
+  const lastWarningReasonRef = useRef("");
+  const initializedRef = useRef(false);
 
-   // ---------------- FULLSCREEN + BACK BLOCK ----------------
+  const stopMediaAndSpeech = useCallback(() => {
+    if (userStreamRef.current) {
+      userStreamRef.current.getTracks().forEach((track) => track.stop());
+      userStreamRef.current = null;
+    }
+    if (recognitionRef.current) {
+      isManuallyStopped.current = true;
+      listeningRef.current = false;
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore if already stopped
+      }
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
+  const speakQuestion = useCallback((text) => {
+    if ("speechSynthesis" in window) {
+      setIsSpeaking(true);
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.onend = () => setIsSpeaking(false);
+      utterance.onerror = () => setIsSpeaking(false);
+      synth.speak(utterance);
+    } else {
+      console.warn("Web Speech Synthesis API is not supported in this browser.");
+      setIsSpeaking(false);
+    }
+  }, []);
+
+  // Fullscreen + back navigation block
   useEffect(() => {
-    // Enter Fullscreen
-    const enterFullscreen = () => {
-      const elem = document.documentElement;
-      if (elem.requestFullscreen) elem.requestFullscreen();
-      else if (elem.mozRequestFullScreen) elem.mozRequestFullScreen();
-      else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
-      else if (elem.msRequestFullscreen) elem.msRequestFullscreen();
+    const enterFullscreen = async () => {
+      try {
+        const elem = document.documentElement;
+        if (elem.requestFullscreen) await elem.requestFullscreen();
+        else if (elem.mozRequestFullScreen) await elem.mozRequestFullScreen();
+        else if (elem.webkitRequestFullscreen)
+          await elem.webkitRequestFullscreen();
+        else if (elem.msRequestFullscreen) await elem.msRequestFullscreen();
+      } catch {
+        // Browser may block fullscreen if not triggered by direct user gesture
+      }
     };
     enterFullscreen();
 
-    // Prevent back navigation
     window.history.pushState(null, null, window.location.href);
-    window.onpopstate = function () {
+    const handlePopState = () => {
       window.history.pushState(null, null, window.location.href);
       alert("⚠️ You can leave only by clicking Submit & Leave button.");
     };
+    window.addEventListener("popstate", handlePopState);
 
-    // Prevent Esc from exiting fullscreen
     const preventEscExit = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -68,176 +118,127 @@ export default function InterviewPanel() {
     document.addEventListener("keydown", preventEscExit);
 
     return () => {
-      window.onpopstate = null;
+      window.removeEventListener("popstate", handlePopState);
       document.removeEventListener("keydown", preventEscExit);
     };
   }, []);
 
-  // Proctoring Ref
-  const detectionIntervalRef = useRef(null);
-  const warningInProgress = useRef(false);
-  const lastWarningReasonRef = useRef("");
-
-  // --- PROCTORING LOGIC ---
+  // Proctoring side-effects
   useEffect(() => {
-    // Don't run on initial render
-    if (warnings === 0) {
-      return;
-    }
+    if (warnings === 0) return;
 
     const reason = lastWarningReasonRef.current;
     if (warnings > MAX_WARNINGS) {
-      if (detectionIntervalRef.current) clearInterval(detectionIntervalRef.current);
-      if (userStream) userStream.getTracks().forEach(track => track.stop());
-      // The alert must come AFTER navigation to prevent blocking
+      stopMediaAndSpeech();
       navigate("/disqualified");
-      alert(`Interview Terminated: ${reason}. You have exceeded the maximum number of warnings.`);
+      alert(
+        `Interview Terminated: ${reason}. You have exceeded the maximum number of warnings.`
+      );
     } else {
       alert(`Warning ${warnings}/${MAX_WARNINGS}: ${reason}`);
     }
-  }, [warnings, navigate, userStream]);
+  }, [warnings, navigate, stopMediaAndSpeech]);
 
-
-  // handleWarning now ONLY updates state. The useEffect above handles the side-effects.
   const handleWarning = useCallback((reason) => {
     if (warningInProgress.current) return;
     warningInProgress.current = true;
 
-    lastWarningReasonRef.current = reason; // Store the reason for the current violation
-    setWarnings(prevWarnings => prevWarnings + 1); // Trigger the useEffect by updating state
+    lastWarningReasonRef.current = reason;
+    setWarnings((prevWarnings) => prevWarnings + 1);
 
-    setTimeout(() => {
+    warningTimeoutRef.current = setTimeout(() => {
       warningInProgress.current = false;
-    }, 3000); // 3-second cooldown to prevent alert spam
+    }, 3000);
   }, []);
 
-
-  // Effect for detecting tab switching
+  // Detect tab switching
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        handleWarning("Do not switch tabs or minimize the window during the interview.");
+        handleWarning(
+          "Do not switch tabs or minimize the window during the interview."
+        );
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [handleWarning]);
 
-  // Effect for loading ML models and running video analysis
-  // useEffect(() => {
-  //   // Helper function to dynamically load scripts
-  //   const loadScript = (src) => {
-  //       return new Promise((resolve, reject) => {
-  //           const script = document.createElement('script');
-  //           script.src = src;
-  //           script.onload = () => resolve(script);
-  //           script.onerror = () => reject(new Error(`Script load error for ${src}`));
-  //           document.head.appendChild(script);
-  //       });
-  //   };
-  //   const loadAndRunProctoring = async () => {
-  //     try {
-  //        // 1. Load the main TensorFlow.js library FIRST and wait for it to complete.
-  //       await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.11.0/dist/tf.min.js");
+  // Clear pending warning timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (warningTimeoutRef.current) clearTimeout(warningTimeoutRef.current);
+    };
+  }, []);
 
-  //       // 2. Once the core library is loaded, load the dependent models concurrently.
-  //       await Promise.all([
-  //           loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2/dist/coco-ssd.min.js"),
-  //           loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface@0.0.7/dist/blazeface.min.js")
-  //       ]);
+  // Acquire and clean up user camera/mic stream properly via ref
+  useEffect(() => {
+    let active = true;
+    navigator.mediaDevices
+      .getUserMedia({ audio: true, video: true })
+      .then((stream) => {
+        if (!active) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        userStreamRef.current = stream;
+        setUserStream(stream);
+      })
+      .catch((err) => {
+        console.error("Error accessing media devices.", err);
+        alert("Please allow camera and microphone access to continue.");
+      });
 
-  //       // Access models from the window object
-  //       const { tf, cocoSsd, blazeface } = window;
+    return () => {
+      active = false;
+      stopMediaAndSpeech();
+    };
+  }, [stopMediaAndSpeech]);
 
-  //       // Set backend to webgl for better performance
-  //       await tf.setBackend('webgl');
-  //       await tf.ready();
+  // Attach media stream to video element (single effect, no duplicate)
+  useEffect(() => {
+    if (userStream && userVideoRef.current) {
+      userVideoRef.current.srcObject = userStream;
+    }
+  }, [userStream]);
 
-  //       // Load both models concurrently
-  //       const [objectModel, faceModel] = await Promise.all([
-  //         cocoSsd.load(),
-  //         blazeface.load(),
-  //       ]);
-  //       setproctoringModelIsLoaded(true);
-  //       console.log("Proctoring models loaded successfully.");
+  // Ask the first question once
+  useEffect(() => {
+    if (!initializedRef.current && questions && questions.length > 0) {
+      initializedRef.current = true;
+      const firstQuestion = questions[0];
+      setMessages([{ sender: "ai", text: firstQuestion.text }]);
+      speakQuestion(firstQuestion.text);
+    }
+  }, [questions, speakQuestion]);
 
-  //       // Run detection on an interval
-  //       detectionIntervalRef.current = setInterval(() => {
-  //         detectFrame(objectModel, faceModel);
-  //       }, 4000); // Check every 4 seconds
-
-  //     } catch (error) {
-  //         console.error("Error loading proctoring models:", error);
-  //         alert("Could not load proctoring features. Please ensure you are on a modern browser and have WebGL enabled.");
-  //     }
-  //   };
-
-  //   const detectFrame = async (objectModel, faceModel) => {
-  //     const video = userVideoRef.current;
-  //     if (!video || video.readyState < 3 || document.hidden) {
-  //       // Wait for the video to have enough data to play
-  //       return;
-  //     }
-
-  //     try {
-  //           // 1. Detect faces
-  //           const faces = await faceModel.estimateFaces(video, false);
-  //           if (faces && faces.length > 1) {
-  //               handleWarning("Multiple people detected in the video feed.");
-  //               return; // Stop further checks if a violation is found
-  //           }
-
-  //           // 2. Detect objects
-  //           const predictions = await objectModel.detect(video);
-  //           if (predictions) {
-  //               const phone = predictions.find(p => p.class === 'cell phone' && p.score > 0.65);
-  //               if (phone) {
-  //                   handleWarning("A cell phone was detected. Please put it away.");
-  //               }
-  //           }
-  //       } catch (error) {
-  //           console.error("Error during proctoring detection:", error);
-  //       }
-  //   };
-
-  //   if(userStream) {
-  //       loadAndRunProctoring();
-  //   }
-
-  //   // Cleanup interval on component unmount
-  //   return () => {
-  //     if (detectionIntervalRef.current) {
-  //       clearInterval(detectionIntervalRef.current);
-  //     }
-  //   };
-  // }, [handleWarning, userStream]);
-
-  // --- END OF PROCTORING LOGIC ---
-
+  // Countdown timer
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleLeave = async () => {
-
-    // 2. Validate that the sessionId exists before making an API call.
     if (!sessionId) {
-      if (detectionIntervalRef.current) clearInterval(detectionIntervalRef.current);
+      stopMediaAndSpeech();
       alert("Error: No session ID found. Cannot save your results.");
-      navigate("/"); // Redirect to the home page if the session is invalid.
+      navigate("/");
       return;
     }
 
-    // 3. Set the loading state to true to show a visual indicator to the user.
+    stopMediaAndSpeech();
     setIsAnalyzing(true);
 
-    // 4. Meticulously format the chat messages into a structured Q&A transcript.
+    // Format chat messages into Q&A transcript
     const transcript = [];
     let currentAnswer = "";
-    messages.forEach(msg => {
-      if (msg.sender === 'ai') {
-        if (currentAnswer) {
-          const lastQuestionEntry = transcript[transcript.length - 1];
-          if (lastQuestionEntry) {
-            lastQuestionEntry.answer = currentAnswer.trim();
-          }
+    messages.forEach((msg) => {
+      if (msg.sender === "ai") {
+        if (currentAnswer && transcript.length > 0) {
+          transcript[transcript.length - 1].answer = currentAnswer.trim();
         }
         currentAnswer = "";
         transcript.push({ question: msg.text, answer: "" });
@@ -250,16 +251,14 @@ export default function InterviewPanel() {
       transcript[transcript.length - 1].answer = currentAnswer.trim();
     }
 
-    // 5. Perform the API call within a try...catch...finally block for robust error handling.
-    /////api/feedback/${sessionId}/analyze
     try {
       const response = await fetch(
-        `${backendUrl}/api/feedback/${sessionId}/analyze`,  
+        `${backendUrl}/api/feedback/${sessionId}/analyze`,
         {
-          method: 'POST',
-            credentials: "include",
+          method: "POST",
+          credentials: "include",
           headers: {
-            'Content-Type': 'application/json',
+            "Content-Type": "application/json",
           },
           body: JSON.stringify({ transcript }),
         }
@@ -268,11 +267,12 @@ export default function InterviewPanel() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || 'Failed to get analysis from the server.');
+        throw new Error(
+          result.message || "Failed to get analysis from the server."
+        );
       }
 
       navigate("/result", { state: { feedback: result.feedback } });
-
     } catch (error) {
       console.error("Error analyzing interview:", error);
       alert(`Sorry, we couldn't analyze your results: ${error.message}`);
@@ -282,86 +282,23 @@ export default function InterviewPanel() {
     }
   };
 
-
-
-  // Effect to get and manage the user's camera and microphone stream
-  useEffect(() => {
-    // Get the user's media stream once
-    navigator.mediaDevices.getUserMedia({ audio: true, video: true })
-      .then(stream => {
-        setUserStream(stream); // Store the stream in state
-      })
-      .catch((err) => {
-        console.error("Error accessing media devices.", err);
-        alert("Please allow camera and microphone access to continue.");
-      });
-    // Cleanup stream on component unmount
-    return () => {
-      if (userStream) {
-        userStream.getTracks().forEach(track => track.stop());
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    if (userStream && userVideoRef.current) {
-      userVideoRef.current.srcObject = userStream;
-    }
-  }, [userStream]);
-
-  useEffect(() => {
-    if (questions && questions.length > 0 && messages.length === 0) {
-      const firstQuestion = questions[0];
-      setMessages([{ sender: "ai", text: firstQuestion.text }]);
-      speakQuestion(firstQuestion.text);
-    }
-  }, [questions]);
-
-  const speakQuestion = (text) => {
-    if ("speechSynthesis" in window) {
-      setIsSpeaking(true);
-      const synth = window.speechSynthesis;
-      synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.onend = () => setIsSpeaking(false);
-      synth.speak(utterance);
-    } else {
-      console.warn("Web Speech Synthesis API is not supported in this browser.");
-      setIsSpeaking(false);
-    }
-  };
-
-  // Effect to attach the stream to the video element whenever it's available
-  useEffect(() => {
-    if (userStream && userVideoRef.current) {
-      userVideoRef.current.srcObject = userStream;
-    }
-  }, [userStream]);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formatTime = (seconds) => {
-    const m = String(Math.floor(seconds / 60)).padStart(2, "0");
-    const s = String(seconds % 60).padStart(2, "0");
-    return { m, s };
-  };
-
   const { m, s } = formatTime(timeLeft);
 
   const sendMessage = () => {
-    if (!input.trim()) return;
+    if (!input.trim() || isSpeaking) return;
 
-    setMessages((prev) => [...prev, { sender: "me", text: input }]);
+    setMessages((prev) => [...prev, { sender: "me", text: input.trim() }]);
     setInput("");
     fullTranscriptRef.current = "";
 
-    if (listening) {
+    if (listeningRef.current && recognitionRef.current) {
       isManuallyStopped.current = true;
-      recognitionRef.current.stop();
+      listeningRef.current = false;
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore if already stopped
+      }
       setListening(false);
     }
 
@@ -385,23 +322,22 @@ export default function InterviewPanel() {
   };
 
   const startListening = () => {
-    if (!("webkitSpeechRecognition" in window)) {
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
       alert("Speech recognition not supported in this browser.");
       return;
     }
 
     if (!recognitionRef.current) {
-      const SpeechRecognition =
-        window.SpeechRecognition || window.webkitSpeechRecognition;
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.lang = "en-US";
-      recognitionRef.current.continuous = true;       // Keep listening until stopped
-      recognitionRef.current.interimResults = true;  // Show interim results
-      recognitionRef.current.maxAlternatives = 1;
+      const recognition = new SpeechRecognition();
+      recognition.lang = "en-US";
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
 
-
-
-      recognitionRef.current.onresult = (event) => {
+      recognition.onresult = (event) => {
         let interimTranscript = "";
         let finalTranscript = "";
         for (let i = event.resultIndex; i < event.results.length; ++i) {
@@ -412,9 +348,6 @@ export default function InterviewPanel() {
           }
         }
 
-        console.log("🎤 Interim:", interimTranscript);
-        console.log("✅ Final:", finalTranscript);
-
         if (finalTranscript.trim().length > 0) {
           fullTranscriptRef.current += finalTranscript + " ";
         }
@@ -422,58 +355,55 @@ export default function InterviewPanel() {
         setInput(fullTranscriptRef.current + interimTranscript);
       };
 
-      // ✨ FIXED: The onend handler is the ONLY place that should restart the recognition.
-      // This correctly handles all cases, including 'no-speech' errors, because 'onend'
-      // is always called after the recognition service stops for any reason.
-      recognitionRef.current.onend = () => {
-        if (listening && !isManuallyStopped.current) {
-          console.log("🔄 Restarting recognition after silence...");
-          recognitionRef.current.start(); // Auto-restart
+      // Use refs instead of stale React state inside event callbacks
+      recognition.onend = () => {
+        if (listeningRef.current && !isManuallyStopped.current) {
+          try {
+            recognition.start();
+          } catch {
+            listeningRef.current = false;
+            setListening(false);
+          }
         } else {
+          listeningRef.current = false;
           setListening(false);
         }
-        isManuallyStopped.current = false; // Reset flag for the next session
+        isManuallyStopped.current = false;
       };
 
-      // ✨ FIXED: The onerror handler should ONLY log the error.
-      // Do not try to restart the recognition here, as it will conflict with onend.
-      recognitionRef.current.onerror = (event) => {
-        console.error("Speech recognition error:", event.error);
-        if (event.error === "no-speech") {
-          console.warn("No speech detected. Please try speaking louder or closer to the mic.");
+      recognition.onerror = (event) => {
+        if (event.error !== "no-speech") {
+          console.error("Speech recognition error:", event.error);
         }
       };
 
+      recognitionRef.current = recognition;
     }
 
-    if (!listening) {
-      setListening(true);
-      isManuallyStopped.current = false;
-      fullTranscriptRef.current = "";
-      recognitionRef.current.start();
+    if (!listeningRef.current) {
+      try {
+        listeningRef.current = true;
+        setListening(true);
+        isManuallyStopped.current = false;
+        fullTranscriptRef.current = "";
+        recognitionRef.current.start();
+      } catch (err) {
+        console.error("Could not start speech recognition:", err);
+        listeningRef.current = false;
+        setListening(false);
+      }
     } else {
       isManuallyStopped.current = true;
+      listeningRef.current = false;
       setListening(false);
       recognitionRef.current.stop();
     }
   };
 
-  // if (!proctoringModelIsLoaded) {
-  //   return (
-  //       <div className="fixed inset-0 bg-gray-100 flex flex-col items-center justify-center z-50">
-  //           <LoaderCircle size={48} className="animate-spin text-blue-600" />
-  //           <p className="text-gray-700 text-lg mt-4">Loading proctoring models, please wait...</p>
-  //           <p className="text-gray-500 text-sm mt-2">This may take a moment.</p>
-  //       </div>
-  //   );
-  // }
-
-
   return (
-    <div className="h-[100vh]  bg-gradient-to-r from-[#0b0f14] via-[#0b0f14] to-[#0a0e14] p-4 flex flex-col md:flex-row gap-4  ">
-      {/* Loading Overlay when analyzing */}
+    <div className="h-[100vh] bg-gradient-to-r from-[#0b0f14] via-[#0b0f14] to-[#0a0e14] p-4 flex flex-col md:flex-row gap-4">
       {isAnalyzing && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex flex-col items-center justify-center z-50 ">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex flex-col items-center justify-center z-50">
           <LoaderCircle size={48} className="animate-spin text-white" />
           <p className="text-white text-lg mt-4">
             Analyzing your performance, please wait...
@@ -481,33 +411,18 @@ export default function InterviewPanel() {
         </div>
       )}
 
-      <div className="flex-1 bg-[#111827]  flex flex-col shadow-lg shadow-blue-700/70 backdrop-blur-md rounded-xl">
+      <div className="flex-1 bg-[#111827] flex flex-col shadow-lg shadow-blue-700/70 backdrop-blur-md rounded-xl">
         <div className="flex-1 p-4 overflow-y-auto space-y-4">
           {messages.map((msg, index) => (
-            // <div
-            //   key={index}
-            //   className={`max-w-xs p-3 rounded-lg ${
-            //     msg.sender === "me"
-            //       ? "ml-auto bg-blue-500 text-white border-2 border-gray-400 shadow-2xl"
-            //       : "bg-gray-200 text-gray-900"
-            //   }`}
-            // >
-            //   <p className="text-xs font-semibold mb-1">
-            //     {msg.sender === "me" ? "You" : "AI Agent"}
-            //   </p>
-            //   {msg.text.split("\n").map((line, i) => (
-            //     <p key={i}>{line}</p>
-            //   ))}
-            // </div>
             <div
               key={index}
               className={`max-w-xs p-3 rounded-lg break-words ${
                 msg.sender === "me"
-                  ? "ml-auto bg-blue-500 text-white  shadow-lg shadow-blue-700/70 backdrop-blur-md"
+                  ? "ml-auto bg-blue-500 text-white shadow-lg shadow-blue-700/70 backdrop-blur-md"
                   : "bg-gray-200 text-gray-900 shadow-md shadow-white backdrop-blur-sm"
               }`}
             >
-              <p className="text-xs font-semibold mt-5">
+              <p className="text-xs font-semibold mb-1">
                 {msg.sender === "me" ? "User" : "AI Agent"}
               </p>
               {msg.text.split("\n").map((line, i) => (
@@ -524,10 +439,16 @@ export default function InterviewPanel() {
             placeholder="Write your message or use mic..."
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !isSpeaking && input.trim()) {
+                sendMessage();
+              }
+            }}
             className="flex-1 text-white border border-amber-50 rounded-lg p-2 focus:outline-none"
             disabled={isSpeaking}
           />
           <button
+            type="button"
             onClick={startListening}
             className={`px-3 py-2 rounded-full transition-colors ${
               listening ? "bg-red-500 text-white" : "bg-gray-300"
@@ -538,29 +459,30 @@ export default function InterviewPanel() {
             {listening ? <Mic size={24} /> : <MicOff size={24} />}
           </button>
           <button
+            type="button"
             onClick={sendMessage}
-            className="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors"
+            className="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors disabled:opacity-50"
             disabled={isSpeaking || !input.trim()}
           >
             Send
           </button>
         </div>
       </div>
+
       <div className="w-full md:w-1/4 bg-gray-300 rounded-xl shadow-lg p-4 flex flex-col items-center gap-4">
         <div className="w-full flex justify-between items-center">
           <div className="text-lg font-bold text-gray-900">
-  Time Left:{" "}
-  <span className="ml-2 text-blue-600">
-    <span className="text-red-600"> {m}</span> :{s}
-  </span>
-
-  {isSpeaking && (
-    <div className="mt-2 flex items-center space-x-2 text-blue-600 bg-gray-300 p-2 rounded-md shadow-md w-fit">
-      <Volume2 size={20} className="animate-pulse" />
-      <span>AI is speaking..</span>
-    </div>
-  )}
-</div>
+            Time Left:{" "}
+            <span className="ml-2 text-blue-600">
+              <span className="text-red-600">{m}</span>:{s}
+            </span>
+            {isSpeaking && (
+              <div className="mt-2 flex items-center space-x-2 text-blue-600 bg-gray-300 p-2 rounded-md shadow-md w-fit">
+                <Volume2 size={20} className="animate-pulse" />
+                <span>AI is speaking..</span>
+              </div>
+            )}
+          </div>
 
           <div
             className="flex items-center gap-2 text-yellow-600"
@@ -572,6 +494,7 @@ export default function InterviewPanel() {
             </span>
           </div>
         </div>
+
         <div className="flex flex-col gap-6 w-full items-center mt-20">
           <video
             ref={userVideoRef}
@@ -586,18 +509,20 @@ export default function InterviewPanel() {
             muted
             loop
             playsInline
+            preload="metadata"
             className="w-76 h-54 object-cover rounded-lg border"
           />
         </div>
+
         <button
+          type="button"
           onClick={handleLeave}
-          className="flex items-center bg-[#bd0e0e] hover:bg-[#b84343] text-white px-3 py-1 rounded-md"
-          disabled={isAnalyzing} // Disable button while loading
+          className="flex items-center bg-[#bd0e0e] hover:bg-[#b84343] text-white px-3 py-1 rounded-md disabled:opacity-50"
+          disabled={isAnalyzing}
         >
-          {/* <PhoneOff size={15} className="mr-1" /> */}
           {isAnalyzing ? "Analyzing..." : "Submit & Leave"}
         </button>
       </div>
     </div>
-    );
+  );
 }

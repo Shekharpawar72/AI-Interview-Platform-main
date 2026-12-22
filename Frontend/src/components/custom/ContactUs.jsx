@@ -13,6 +13,8 @@ const ContactUS = () => {
     });
 
     const [status, setStatus] = useState('');
+    const [isError, setIsError] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     // Function to handle changes in all form fields
     const handleChange = (e) => {
@@ -25,12 +27,15 @@ const ContactUS = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
         // Add the protection check right at the beginning
         if (!isLoggedIn) {
             alert("Please sign up or log in to submit the form.");
             navigate("/signup"); // Redirect them to the signup page
             return; // Stop the function immediately
         }
+        setIsSubmitting(true);
+        setIsError(false);
         setStatus('Sending...');
 
         try {
@@ -47,6 +52,7 @@ const ContactUS = () => {
             if (!response.ok) {
                 throw new Error(data.message || 'something went wrong');
             }
+            setIsError(false);
             setStatus('Message sent successfully!');
             alert('Message sent successfully!');
 
@@ -55,8 +61,11 @@ const ContactUS = () => {
 
         } catch (error) {
             console.error('Submission Error:', error);
+            setIsError(true);
             setStatus(`Error: ${error.message}`);
             alert(`Error: ${error.message}`);
+        } finally {
+            setIsSubmitting(false);
         }
     };
     return (
@@ -179,11 +188,20 @@ const ContactUS = () => {
 
                             <button
                                 type="submit"
-                                className="px-6 py-2 rounded-md bg-blue-500 hover:bg-blue-600 text-white font-semibold transition-all flex justify-center"
+                                disabled={isSubmitting}
+                                className="px-6 py-2 rounded-md bg-blue-500 hover:bg-blue-600 text-white font-semibold transition-all flex justify-center disabled:opacity-50"
                             >
-                                SUBMIT
+                                {isSubmitting ? "SENDING..." : "SUBMIT"}
                             </button>
-                            {status && <p className="text-green-400 font-semibold mt-3 text-center transition-opacity duration-500">{status}</p>}
+                            {status && (
+                              <p
+                                className={`${
+                                  isError ? "text-red-400" : "text-green-400"
+                                } font-semibold mt-3 text-center transition-opacity duration-500`}
+                              >
+                                {status}
+                              </p>
+                            )}
                         </form>
                     </div>
                 </div>

@@ -28,12 +28,28 @@ export default function AIInterviewForm() {
   const handleFileDrop = (e) => {
     e.preventDefault();
     const file = e.dataTransfer.files[0];
-    setResume(file);
+    if (file && file.size > 10 * 1024 * 1024) {
+      setErrors((prev) => ({
+        ...prev,
+        resume: "Resume file size must be 10MB or smaller.",
+      }));
+      return;
+    }
+    setErrors((prev) => ({ ...prev, resume: undefined }));
+    setResume(file || null);
   };
 
   const handleFileSelect = (e) => {
     const file = e.target.files[0];
-    setResume(file);
+    if (file && file.size > 10 * 1024 * 1024) {
+      setErrors((prev) => ({
+        ...prev,
+        resume: "Resume file size must be 10MB or smaller.",
+      }));
+      return;
+    }
+    setErrors((prev) => ({ ...prev, resume: undefined }));
+    setResume(file || null);
   };
 
   const validateForm = () => {
@@ -233,6 +249,7 @@ export default function AIInterviewForm() {
           </p>
           <input
             type="file"
+            accept=".pdf,.doc,.docx,.txt"
             onChange={handleFileSelect}
             className="hidden"
             id="resume-upload"

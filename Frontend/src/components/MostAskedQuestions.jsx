@@ -158,10 +158,6 @@ export default function MostAskedQuestions() {
                 <p className="text-white text-sm">DSA Focus 💻</p>
               </div>
 
-              <div className="absolute top-5 right-5 bg-blue-600/20 px-4 py-2 rounded-xl backdrop-blur-md border border-blue-500/20 floatSlow">
-                <p className="text-white text-sm">DSA Focus 💻</p>
-              </div>
-
               <div className="absolute bottom-5 left-5 bg-blue-600/20 px-4 py-2 rounded-xl backdrop-blur-md border border-blue-500/20 float">
                 <p className="text-white text-sm">Tech Interview Prep 🎤</p>
               </div>

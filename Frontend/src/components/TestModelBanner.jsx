@@ -8,30 +8,35 @@ export default function TestModeBanner() {
   const bannerRef = useRef(null);
 
   useEffect(() => {
+    const node = bannerRef.current;
+    if (!node) return;
+
+    let fadeTimer;
+    let hideTimer;
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting && !active) {
-            // jab page pe aaye tab start
             setVisible(true);
             setActive(true);
 
-            setTimeout(() => {
-              setFadeOut(true); // fade-out start
-              setTimeout(() => setVisible(false), 600); // remove after animation
-            }, 3000); // 3s wait
+            fadeTimer = setTimeout(() => {
+              setFadeOut(true);
+              hideTimer = setTimeout(() => setVisible(false), 600);
+            }, 3000);
           }
         });
       },
-      { threshold: 0.5 } // 50% visible hone par trigger
+      { threshold: 0.5 }
     );
 
-    if (bannerRef.current) {
-      observer.observe(bannerRef.current);
-    }
+    observer.observe(node);
 
     return () => {
-      if (bannerRef.current) observer.unobserve(bannerRef.current);
+      observer.unobserve(node);
+      if (fadeTimer) clearTimeout(fadeTimer);
+      if (hideTimer) clearTimeout(hideTimer);
     };
   }, [active]);
 

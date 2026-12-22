@@ -1,6 +1,6 @@
-import { v2 as cloudinary } from 'cloudinary';
-import multer from 'multer';
-import { CloudinaryStorage } from 'multer-storage-cloudinary';
+import { v2 as cloudinary } from "cloudinary";
+import multer from "multer";
+import { CloudinaryStorage } from "multer-storage-cloudinary";
 
 // Configure Cloudinary with credentials from .env
 cloudinary.config({
@@ -9,16 +9,39 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
+
 // Configure Multer to use Cloudinary for storage
 const storage = new CloudinaryStorage({
-  cloudinary: cloudinary,
+  cloudinary,
   params: {
-    folder: 'interview-ready-ai-profiles', // A folder name in your Cloudinary account
-    allowed_formats: ['jpg', 'png', 'jpeg'],
-    public_id: (req, file) => `profile-${req.user._id}-${Date.now()}`, // Unique public ID
+    folder: "interview-ready-ai-profiles",
+    allowed_formats: ["jpg", "png", "jpeg", "webp"],
+    public_id: (req) => `profile-${req.user._id}-${Date.now()}`,
   },
 });
 
-const upload = multer({ storage: storage });
+const fileFilter = (_req, file, cb) => {
+  if (ALLOWED_IMAGE_MIME_TYPES.has(file.mimetype)) {
+    cb(null, true);
+  } else {
+    const err = new Error("Only JPG, PNG, and WEBP images are allowed.");
+    err.statusCode = 400;
+    cb(err, false);
+  }
+};
+
+const upload = multer({
+  storage,
+  fileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB limit
+  },
+});
 
 export default upload;

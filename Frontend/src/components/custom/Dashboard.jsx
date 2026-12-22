@@ -1,103 +1,125 @@
-import React, { useState, useEffect, useContext } from "react";
+import { useState, useEffect, useContext, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { LogOut, Settings, Home, Calendar, Menu, X } from "lucide-react";
 import { AppContext } from "../../context/AppContext";
-import SidebarButton from './Button';
-import {
-  LogOut,
-  Settings,
-  ClipboardList,
-  BarChart,
-  Home,
-  Calendar,
-  Menu,
-  X,
-} from "lucide-react";
+import SidebarButton from "./Button";
 
 const navItems = [
   { label: "Dashboard", icon: Home },
   { label: "Interview Details", icon: Calendar },
-  // { label: "Results", icon: ClipboardList },
-  // { label: "ATS Score Checker", icon: BarChart },
   { label: "Settings", icon: Settings },
 ];
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const {user , setUser , logout , backendUrl} = useContext(AppContext);
+  const { user, setUser, logout, backendUrl, isLoading } =
+    useContext(AppContext);
   const [active, setActive] = useState("Dashboard");
-  const [profilePicPreview , setProfilePicPreview] = useState(null);
-  const [imageFile , setImageFile] = useState(null);
+  const [profilePicPreview, setProfilePicPreview] = useState(null);
+  const [imageFile, setImageFile] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [isFetchingFeedback , setIsFetchingFeedback] = useState(false);
+  const [isFetchingFeedback, setIsFetchingFeedback] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isEditing , setIsEditing] = useState(false);
-  const [formData , setFormData] = useState({
+  const [isEditing, setIsEditing] = useState(false);
+  const [interviews, setInterviews] = useState([]);
+  const [formData, setFormData] = useState({
     fName: "",
     lName: "",
     email: "",
-    phone: ""
+    phone: "",
   });
 
-  useEffect(() =>{
-    if(user){
+  const messageTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (user) {
       setFormData({
         fName: user.fName || "",
         lName: user.lName || "",
         email: user.email || "",
         phone: user.phone || "",
-      })
+      });
     }
-  } , [user]);
+  }, [user]);
 
-   const handleInputChange = (e) => {
+  // Revoke object URL on change or unmount to avoid memory leaks
+  useEffect(() => {
+    return () => {
+      if (profilePicPreview) {
+        URL.revokeObjectURL(profilePicPreview);
+      }
+    };
+  }, [profilePicPreview]);
+
+  useEffect(() => {
+    return () => {
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+    };
+  }, []);
+
+  // Redirect unauthenticated users once initial auth check finishes
+  useEffect(() => {
+    if (!isLoading && !user) {
+      navigate("/signin", { replace: true });
+    }
+  }, [isLoading, user, navigate]);
+
+  // Fetch user's completed interviews with AbortController
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+
+    const fetchInterviews = async () => {
+      try {
+        const response = await fetch(
+          `${backendUrl}/api/interview/my-interviews`,
+          {
+            credentials: "include",
+            signal: controller.signal,
+          }
+        );
+        const data = await response.json();
+        if (data.success) {
+          setInterviews(data.interviews);
+        } else {
+          setError(data.message || "Failed to load interviews.");
+        }
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setError("An error occurred while fetching interviews.");
+        }
+      }
+    };
+    fetchInterviews();
+
+    return () => controller.abort();
+  }, [user, backendUrl]);
+
+  const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  // Interviews List (from backend later)
-  const [interviews, setInterviews] = useState([]);
-
-  // ✅ 2. Add this useEffect to fetch interview data
-useEffect(() => {
-    // Only fetch if the user is loaded
-    if (user) {
-        const fetchInterviews = async () => {
-            try {
-                const response = await fetch(`${backendUrl}/api/interview/my-interviews`, {
-                    credentials: 'include', // Important for sending cookies
-                });
-                const data = await response.json();
-                if (data.success) {
-                    setInterviews(data.interviews);
-                } else {
-                    setError(data.message || "Failed to load interviews.");
-                }
-            } catch (err) {
-                setError("An error occurred while fetching interviews.");
-            }
-        };
-        fetchInterviews();
-    }
-}, [user, backendUrl]);
-
- // ✅ Add this new async function to handle the button click
   const handleViewFeedback = async (interviewId) => {
     setIsFetchingFeedback(true);
     setError("");
     try {
-      const response = await fetch(`${backendUrl}/api/feedback/${interviewId}`, {
-        credentials: 'include',
-      });
+      const response = await fetch(
+        `${backendUrl}/api/feedback/${interviewId}`,
+        {
+          credentials: "include",
+        }
+      );
       const data = await response.json();
 
       if (data.success) {
-        // On success, navigate to the results page with the feedback data
-        navigate('/result', { state: { feedback: data.feedback } });
+        navigate("/result", { state: { feedback: data.feedback } });
       } else {
         setError(data.message || "Could not fetch feedback.");
       }
-    } catch (err) {
+    } catch {
       setError("An error occurred. Please check your connection.");
     } finally {
       setIsFetchingFeedback(false);
@@ -112,101 +134,111 @@ useEffect(() => {
     }
   };
 
-
   const handleSave = async () => {
+    if (isSaving) return;
     setError("");
     setMessage("");
 
     const phoneRegex = /^[0-9]{10}$/;
-    if (!phoneRegex.test(formData.phone)) {
+    if (!phoneRegex.test(formData.phone.trim())) {
       setError("❌ Phone number must be exactly 10 digits.");
       return;
     }
-    if (!formData.email.endsWith("@gmail.com")) {
-      setError("❌ Only Gmail addresses are allowed (must end with @gmail.com).");
+    if (!formData.email.trim().endsWith("@gmail.com")) {
+      setError(
+        "❌ Only Gmail addresses are allowed (must end with @gmail.com)."
+      );
       return;
     }
 
-    // create a single object to hold all updates
-    let dataToUpdate = {...formData};
+    setIsSaving(true);
+    const dataToUpdate = { ...formData };
 
-    if(imageFile){
-      const picFormData = new FormData();
-      picFormData.append('profilePic' , imageFile);
     try {
-            const picResponse = await fetch(`${backendUrl}/api/user/upload-pic`, {
-                method: 'POST',
-                credentials: 'include',
-                body: picFormData,
-            });
-            const picData = await picResponse.json();
-            if (!picData.success) {
-                setError(picData.message || 'Image upload failed.');
-                return;
-            }
-            // Add the new image uRL to our main update object.
-            dataToUpdate.profilePic = picData.user.profilePic;
-        } catch (err) {
-            setError('Image upload failed. Please check your connection.');
-            return;
+      if (imageFile) {
+        const picFormData = new FormData();
+        picFormData.append("profilePic", imageFile);
+
+        const picResponse = await fetch(`${backendUrl}/api/user/upload-pic`, {
+          method: "POST",
+          credentials: "include",
+          body: picFormData,
+        });
+        const picData = await picResponse.json();
+        if (!picData.success) {
+          setError(picData.message || "Image upload failed.");
+          return;
         }
+        dataToUpdate.profilePic = picData.user.profilePic;
       }
 
-
-    try {
-        const response = await fetch(`${backendUrl}/api/user/updateUser`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify(dataToUpdate),
-        });
-        const finalData = await response.json();
-        if(finalData.success){
-          setUser(finalData.user);
-          setIsEditing(false);
-          setProfilePicPreview(null);
-          setMessage("Details updated successfully");
-          setTimeout(() => setMessage(""), 1000);
-        }
-        else{
-          setError(`❌ ${finalData.message}`);
-        }
-      } catch (err){
-        setError("❌ An error occurred. Please try again.");
-      };
+      const response = await fetch(`${backendUrl}/api/user/updateUser`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(dataToUpdate),
+      });
+      const finalData = await response.json();
+      if (finalData.success) {
+        setUser(finalData.user);
+        setIsEditing(false);
+        setProfilePicPreview(null);
+        setImageFile(null);
+        setMessage("Details updated successfully");
+        if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+        messageTimerRef.current = setTimeout(() => setMessage(""), 2500);
+      } else {
+        setError(`❌ ${finalData.message}`);
+      }
+    } catch {
+      setError("❌ An error occurred. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  // Decides which image to show: preview, saved URL, or fallback
-  const displayImageUrl = profilePicPreview || user?.profilePic || `https://ui-avatars.com/api/?name=${user?.fName}+${user?.lName}&background=0369A1&color=fff`;
-   if (!user) {
-      return (
-        <div className="flex h-screen w-full items-center justify-center bg-gray-900 text-white text-xl">
-            Loading Dashboard...
-        </div>
-      );
+  const displayImageUrl =
+    profilePicPreview ||
+    user?.profilePic ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(
+      `${user?.fName || ""} ${user?.lName || ""}`
+    )}&background=0369A1&color=fff`;
+
+  if (isLoading || !user) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-gray-900 text-white text-xl">
+        Loading Dashboard...
+      </div>
+    );
   }
+
   return (
     <div className="flex h-screen bg-gray-900 text-gray-200 relative">
-      {/* --------- Mobile Menu Button (Top-Right) --------- */}
       {!sidebarOpen && (
         <button
+          type="button"
           className="md:hidden absolute top-4 right-4 z-30 p-2 bg-gray-800 rounded-lg"
           onClick={() => setSidebarOpen(true)}
+          aria-label="Open sidebar"
         >
           <Menu size={24} />
         </button>
       )}
 
-      {/* --------- Sidebar --------- */}
+      {/* Sidebar */}
       <div
         className={`fixed md:static top-0 left-0 h-full w-64 text-white bg-gray-800 shadow-lg flex flex-col justify-between transform transition-transform duration-300 z-40 shadow-blue-400
         ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0`}
       >
         <div className="flex items-center justify-between p-4 border-b border-gray-700">
-          <h2 className="text-xl font-bold text-white"><span className="text-blue-500">Interview Edge</span>-AI</h2>
+          <h2 className="text-xl font-bold text-white">
+            <span className="text-blue-500">Interview Edge</span>-AI
+          </h2>
           <button
+            type="button"
             className="md:hidden text-white hover:text-white"
             onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
           >
             <X size={24} />
           </button>
@@ -222,35 +254,28 @@ useEffect(() => {
               onClick={() => {
                 setActive(item.label);
                 setSidebarOpen(false);
-                setError(""); 
+                setError("");
               }}
             />
           ))}
         </nav>
 
         <div className="p-4 border-t border-gray-700 space-y-2">
-          <SidebarButton
-            label="Logout"
-            icon={LogOut}
-            danger
-            onClick={logout}
-          />
+          <SidebarButton label="Logout" icon={LogOut} danger onClick={logout} />
         </div>
       </div>
 
-      {/* Overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black bg-opacity-50 z-30 md:hidden"
           onClick={() => setSidebarOpen(false)}
-        ></div>
+        />
       )}
 
-      {/* --------- Main Content --------- */}
+      {/* Main Content */}
       <div className="flex-1 p-6 overflow-y-auto">
         <h1 className="text-3xl font-bold mb-6">{active}</h1>
 
-        {/* ---------------- Dashboard ---------------- */}
         {active === "Dashboard" && (
           <div className="space-y-6 shadow-lg shadow-blue-700 backdrop-blur-md">
             <div className="bg-gray-800 p-6 rounded-lg shadow">
@@ -258,6 +283,8 @@ useEffect(() => {
                 <img
                   src={displayImageUrl}
                   alt="Profile"
+                  loading="lazy"
+                  decoding="async"
                   className="w-20 h-20 rounded-full object-cover"
                 />
                 <h2 className="text-2xl font-semibold">
@@ -278,51 +305,62 @@ useEffect(() => {
           </div>
         )}
 
-        {/* ---------------- Interview Details ---------------- */}
-{active === "Interview Details" && (
-  <div className="bg-gray-800 shadow-lg rounded-lg p-6 shadow-blue-700 backdrop-blur-md">
-    <h2 className="text-xl font-semibold mb-4">Your Past Interviews</h2>
-    <div className="space-y-4">
-      {interviews.length > 0 ? (
-        interviews.map((interview) => (
-          <div key={interview._id} className="p-4 bg-gray-700 rounded-lg flex justify-between items-center">
-            <div>
-              <p className="font-bold text-lg text-white">{interview.jobRole}</p>
-              <p className="text-sm text-gray-300">Company: {interview.company}</p>
-              <p className="text-sm text-gray-400">
-                Date: {new Date(interview.createdAt).toLocaleDateString()}
-              </p>
-            </div>
-            <div className="text-right">
-                <p className={`text-sm font-semibold mb-2 ${
-                    interview.status === 'completed' ? 'text-green-400' : 'text-yellow-400'
-                }`}>
-                   Status: {interview.status.charAt(0).toUpperCase() + interview.status.slice(1)}
+        {active === "Interview Details" && (
+          <div className="bg-gray-800 shadow-lg rounded-lg p-6 shadow-blue-700 backdrop-blur-md">
+            <h2 className="text-xl font-semibold mb-4">Your Past Interviews</h2>
+            <div className="space-y-4">
+              {interviews.length > 0 ? (
+                interviews.map((interview) => (
+                  <div
+                    key={interview._id}
+                    className="p-4 bg-gray-700 rounded-lg flex justify-between items-center"
+                  >
+                    <div>
+                      <p className="font-bold text-lg text-white">
+                        {interview.jobRole}
+                      </p>
+                      <p className="text-sm text-gray-300">
+                        Company: {interview.company}
+                      </p>
+                      <p className="text-sm text-gray-400">
+                        Date:{" "}
+                        {new Date(interview.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p
+                        className={`text-sm font-semibold mb-2 ${
+                          interview.status === "completed"
+                            ? "text-green-400"
+                            : "text-yellow-400"
+                        }`}
+                      >
+                        Status:{" "}
+                        {interview.status.charAt(0).toUpperCase() +
+                          interview.status.slice(1)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleViewFeedback(interview._id)}
+                        disabled={
+                          interview.status !== "completed" || isFetchingFeedback
+                        }
+                        className="px-3 py-1 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700 disabled:bg-gray-500 disabled:cursor-not-allowed"
+                      >
+                        {isFetchingFeedback ? "Loading..." : "View Feedback"}
+                      </button>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-gray-400">
+                  You have not completed any interviews yet.
                 </p>
-                <button
-    onClick={() => handleViewFeedback(interview._id)} // ✅ Call the new function
-    disabled={interview.status !== 'completed' || isFetchingFeedback}
-    className="px-3 py-1 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700 disabled:bg-gray-500 disabled:cursor-not-allowed"
->
-    {isFetchingFeedback ? 'Loading...' : 'View Feedback'}
-</button>
-
+              )}
             </div>
           </div>
-        ))
-      ) : (
-        <p className="text-gray-400">You have not completed any interviews yet.</p>
-      )}
-    </div>
-  </div>
-)}
+        )}
 
-        {/* ---------------- Results ---------------- */}
-        
-
-        {/* ---------------- ATS Score Checker ---------------- */}
-        
-        {/* ---------------- Settings ---------------- */}
         {active === "Settings" && (
           <div className="bg-gray-800 shadow-lg rounded-lg p-6 space-y-6 shadow-blue-700 backdrop-blur-md">
             <h2 className="text-xl font-semibold mb-4">Account Settings</h2>
@@ -330,6 +368,8 @@ useEffect(() => {
               <img
                 src={displayImageUrl}
                 alt="Profile"
+                loading="lazy"
+                decoding="async"
                 className="w-20 h-20 rounded-full object-cover"
               />
               <div>
@@ -350,66 +390,102 @@ useEffect(() => {
             </div>
 
             <div className="space-y-4">
-              {/* Name Fields */}
+              <div className="flex gap-4">
+                <div className="w-1/2">
+                  <label className="block text-sm text-gray-400">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    name="fName"
+                    value={formData.fName}
+                    onChange={handleInputChange}
+                    readOnly={!isEditing}
+                    className={`w-full mt-1 p-2 rounded bg-gray-700 text-gray-200 ${
+                      !isEditing && "opacity-70"
+                    }`}
+                  />
+                </div>
+                <div className="w-1/2">
+                  <label className="block text-sm text-gray-400">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    name="lName"
+                    value={formData.lName}
+                    onChange={handleInputChange}
+                    readOnly={!isEditing}
+                    className={`w-full mt-1 p-2 rounded bg-gray-700 text-gray-200 ${
+                      !isEditing && "opacity-70"
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm text-gray-400">Email</label>
+                <input
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  readOnly={!isEditing}
+                  className={`w-full mt-1 p-2 rounded bg-gray-700 text-gray-200 ${
+                    !isEditing && "opacity-70"
+                  }`}
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-gray-400">Phone</label>
+                <input
+                  type="text"
+                  name="phone"
+                  value={formData.phone}
+                  onChange={handleInputChange}
+                  readOnly={!isEditing}
+                  className={`w-full mt-1 p-2 rounded bg-gray-700 text-gray-200 ${
+                    !isEditing && "opacity-70"
+                  }`}
+                />
+              </div>
+            </div>
+
             <div className="flex gap-4">
-              <div className="w-1/2">
-                <label className="block text-sm text-gray-400">First Name</label>
-                <input
-                  type="text" name="fName" value={formData.fName} onChange={handleInputChange}
-                  readOnly={!isEditing}
-                  className={`w-full mt-1 p-2 rounded bg-gray-700 text-gray-200 ${!isEditing && 'opacity-70'}`}
-                />
-              </div>
-              <div className="w-1/2">
-                <label className="block text-sm text-gray-400">Last Name</label>
-                <input
-                  type="text" name="lName" value={formData.lName} onChange={handleInputChange}
-                  readOnly={!isEditing}
-                  className={`w-full mt-1 p-2 rounded bg-gray-700 text-gray-200 ${!isEditing && 'opacity-70'}`}
-                />
-              </div>
+              {isEditing ? (
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="px-4 py-2 bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {isSaving ? "Saving..." : "Save Changes"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="px-4 py-2 bg-gray-600 rounded hover:bg-gray-500"
+                >
+                  Edit Details
+                </button>
+              )}
+              {isEditing && (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-4 py-2 bg-red-600 rounded hover:bg-red-700"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
 
-            {/* Email and Phone */}
-            <div>
-              <label className="block text-sm text-gray-400">Email</label>
-              <input
-                type="email" name="email" value={formData.email} onChange={handleInputChange}
-                readOnly={!isEditing}
-                className={`w-full mt-1 p-2 rounded bg-gray-700 text-gray-200 ${!isEditing && 'opacity-70'}`}
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-gray-400">Phone</label>
-              <input
-                type="text" name="phone" value={formData.phone} onChange={handleInputChange}
-                readOnly={!isEditing}
-                className={`w-full mt-1 p-2 rounded bg-gray-700 text-gray-200 ${!isEditing && 'opacity-70'}`}
-              />
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex gap-4">
-            {isEditing ? (
-              <button onClick={handleSave} className="px-4 py-2 bg-blue-600 rounded hover:bg-blue-700">
-                Save Changes
-              </button>
-            ) : (
-              <button onClick={() => setIsEditing(true)} className="px-4 py-2 bg-gray-600 rounded hover:bg-gray-500">
-                Edit Details
-              </button>
+            {message && (
+              <p className="text-green-400 font-medium mt-2">{message}</p>
             )}
-            {isEditing && (
-              <button onClick={() => setIsEditing(false)} className="px-4 py-2 bg-red-600 rounded hover:bg-red-700">
-                Cancel
-              </button>
-            )}
+            {error && <p className="text-red-400 font-medium mt-2">{error}</p>}
           </div>
-          
-          {message && <p className="text-green-400 font-medium mt-2">{message}</p>}
-          {error && <p className="text-red-400 font-medium mt-2">{error}</p>}
-        </div>
         )}
       </div>
     </div>

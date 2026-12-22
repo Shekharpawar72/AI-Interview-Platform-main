@@ -1,31 +1,41 @@
 import mongoose from "mongoose";
 
-const questionBreakdownSchema = new mongoose.Schema({
-  question: { type: String, required: true },
-  answer: { type: String, required: true },
-  feedback: { type: String, required: true },
-  score: { type: Number, required: true },
-}, { _id: false }); // No separate _id for subdocuments
-
-const feedbackSchema = new mongoose.Schema({
-  interviewId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Interviews',
-    required: true,
-    unique: true, // Ensures only one feedback document per interview
+const questionBreakdownSchema = new mongoose.Schema(
+  {
+    question: { type: String, required: true },
+    answer: { type: String, default: "" },
+    feedback: { type: String, required: true },
+    score: { type: Number, required: true, min: 0, max: 100 },
   },
-  userId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'user',
-    required: true,
-  },
-  overallScore: { type: Number, required: true },
-  overallFeedback: { type: String, required: true },
-  strengths: [String],
-  areasForImprovement: [String],
-  questionBreakdown: [questionBreakdownSchema],
-}, { timestamps: true });
+  { _id: false }
+);
 
-const FeedbackModel = mongoose.model("Feedback", feedbackSchema);
+const feedbackSchema = new mongoose.Schema(
+  {
+    interviewId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "interviews",
+      required: true,
+      unique: true,
+    },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "user",
+      required: true,
+    },
+    overallScore: { type: Number, required: true, min: 0, max: 100 },
+    overallFeedback: { type: String, required: true },
+    strengths: [String],
+    areasForImprovement: [String],
+    questionBreakdown: [questionBreakdownSchema],
+  },
+  { timestamps: true }
+);
+
+// Compound index for ownership-checked lookups
+feedbackSchema.index({ interviewId: 1, userId: 1 });
+
+const FeedbackModel =
+  mongoose.models.Feedback || mongoose.model("Feedback", feedbackSchema);
 
 export default FeedbackModel;

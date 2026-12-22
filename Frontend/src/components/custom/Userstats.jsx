@@ -1,8 +1,8 @@
-import React from "react";
+import { createElement } from "react";
 import { Users, FileText, Briefcase } from "lucide-react";
 import CountUp from "react-countup";
 
-const StatsCard = ({ icon: Icon, label, value, isLast }) => {
+const StatsCard = ({ icon, label, value, isLast }) => {
   return (
     <div
       className={`mt-20 flex flex-col items-center justify-center 
@@ -13,7 +13,7 @@ const StatsCard = ({ icon: Icon, label, value, isLast }) => {
       transition-all duration-300   
       ${isLast ? "col-span-2 sm:col-span-1" : ""}`}
     >
-      <Icon size={36} className="mb-3 text-blue-500" />
+      {createElement(icon, { size: 36, className: "mb-3 text-blue-500" })}
       <h2 className="text-2xl sm:text-3xl font-extrabold">
         <CountUp end={value} duration={2} separator="," /><span className="text-blue-500">+</span>
       </h2>

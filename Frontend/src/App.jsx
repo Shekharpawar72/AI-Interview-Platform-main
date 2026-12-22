@@ -1,13 +1,11 @@
-import { useState } from 'react'
-// import { BrowserRouter as Router } from 'react-router-dom';
-import AppRouter from './routers/Router';
+import AppRouter from "./routers/Router";
 
-
-function App(){
-  return(
-    <div className='h-screen '>
-        <AppRouter/>
+function App() {
+  return (
+    <div className="h-screen">
+      <AppRouter />
     </div>
-  )
+  );
 }
+
 export default App;

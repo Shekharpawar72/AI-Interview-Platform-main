@@ -1,9 +1,10 @@
-import { text } from "express";
+import fs from "node:fs/promises";
 import InterviewModel from "../models/interviewFormModel.js";
 import { generateQuestions } from "../utils/geminiai.js";
 
+const VALID_DIFFICULTIES = new Set(["Easy", "Medium", "Hard"]);
+
 export const submitInterviewForm = async (req, res) => {
-  // Multer populates req.body with text fields and req.file with the file
   const {
     company,
     jobRole,
@@ -13,91 +14,106 @@ export const submitInterviewForm = async (req, res) => {
     techStack,
   } = req.body;
   const resume = req.file;
-
-  // The userId is assumed to be handled by your userAuth middleware
   const userId = req.user._id;
 
-  // Check for missing fields, including the resume file
+  const cleanupFile = async () => {
+    if (resume?.path) {
+      await fs.unlink(resume.path).catch(() => {});
+    }
+  };
+
+  const parsedExperience = Number(jobExperience);
+  const parsedDuration = Number(duration);
+
   if (
-    !company ||
-    !jobRole ||
+    !company?.trim() ||
+    !jobRole?.trim() ||
     jobExperience === undefined ||
+    !Number.isFinite(parsedExperience) ||
+    parsedExperience < 0 ||
     !duration ||
+    !Number.isFinite(parsedDuration) ||
+    parsedDuration <= 0 ||
     !difficulty ||
-    !techStack ||
+    !VALID_DIFFICULTIES.has(difficulty) ||
+    !techStack?.trim() ||
     !resume
   ) {
-    return res.status(400).json({ success: false, message: "Missing required fields" });
+    await cleanupFile();
+    return res
+      .status(400)
+      .json({ success: false, message: "Missing or invalid required fields" });
   }
 
   try {
-    const interviewData = new InterviewModel({
-      userId,
-      company,
-      jobRole,
-      jobExperience: Number(jobExperience),
-      duration: Number(duration), // Convert duration to number
+    // Generate questions before saving so failed AI calls don't leave orphaned records
+    const questions = await generateQuestions({
+      company: company.trim(),
+      jobRole: jobRole.trim(),
+      jobExperience: parsedExperience,
+      duration: parsedDuration,
       difficulty,
-      techStack,
-      resumePath: resume.path // Save the path to the uploaded resume
+      techStack: techStack.trim(),
     });
 
-    await interviewData.save();
-
-    const questions = await generateQuestions({
-      company,
-      jobRole,
-      jobDescription: company, // Using company as a proxy for job description
-      jobExperience: Number(jobExperience),
-      duration: Number(duration),
+    const interviewData = await InterviewModel.create({
+      userId,
+      company: company.trim(),
+      jobRole: jobRole.trim(),
+      jobExperience: parsedExperience,
+      duration: parsedDuration,
       difficulty,
-      techStack
+      techStack: techStack.trim(),
+      resumePath: resume.path,
     });
 
     const introQues = {
       id: 1,
       text: "Tell me about yourself.",
-      expectedSeconds: 90
+      expectedSeconds: 90,
     };
 
     const finalQuestions = [introQues];
-    if(questions && Array.isArray(questions)){
-      questions.forEach((q,index)=>{
+    if (Array.isArray(questions)) {
+      questions.forEach((q, index) => {
         finalQuestions.push({
           ...q,
-          id: index+2
+          id: index + 2,
         });
       });
     }
-    res.status(201).json({
+
+    return res.status(201).json({
       success: true,
       message: "Interview form submitted successfully",
       questions: finalQuestions,
       sessionId: interviewData._id,
     });
   } catch (error) {
-    console.error("Error in submitInterviewForm:", error);
-    res.status(500).json({ success: false, message: error.message });
+    await cleanupFile();
+    console.error("Error in submitInterviewForm:", error.message);
+    return res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// ✅ New controller function to get user's interviews
+// Get authenticated user's completed interviews
 export const getUserInterviews = async (req, res) => {
   try {
-    // Get the user's ID from the auth middleware
     const userId = req.user._id;
 
-    // Find all interviews that match the userId and sort them by most recent
     const interviews = await InterviewModel.find({
-      userId: userId,
-      status: 'completed' // <-- Add this filter=
-    }).sort({ createdAt: -1 });
+      userId,
+      status: "completed",
+    })
+      .select("company jobRole jobExperience duration difficulty status createdAt")
+      .sort({ createdAt: -1 })
+      .lean();
 
-    res.status(200).json({ success: true, interviews });
-
+    return res.status(200).json({ success: true, interviews });
   } catch (error) {
-    console.error("Error fetching user interviews:", error);
-    res.status(500).json({ success: false, message: "Failed to fetch interviews." });
+    console.error("Error fetching user interviews:", error.message);
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to fetch interviews." });
   }
 };
-

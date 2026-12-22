@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
 
 export default function TravelingLine() {
@@ -6,8 +6,8 @@ export default function TravelingLine() {
 
   useEffect(() => {
     const path = pathRef.current;
+    if (!path) return;
     const length = path.getTotalLength();
-
     const dashSize = 180;
 
     gsap.set(path, {
@@ -15,18 +15,22 @@ export default function TravelingLine() {
       strokeDashoffset: length,
     });
 
-    gsap.to(path, {
+    const tween = gsap.to(path, {
       strokeDashoffset: -length,
       duration: 6,
       ease: "none",
       repeat: -1,
     });
+
+    return () => {
+      tween.kill();
+    };
   }, []);
 
   return (
     <svg
       viewBox="0 0 300 400"
-      className="absolute left-0 top-0 w-72 h-96 opacity-70"
+      className="absolute left-0 top-0 w-72 h-96 opacity-70 pointer-events-none"
     >
       <defs>
         <linearGradient id="grad1" x1="0" y1="0" x2="0" y2="1">

@@ -142,7 +142,7 @@ const ResumeScoreChecker = () => {
       <div className="flex flex-col sm:flex-row items-center justify-center space-y-3 sm:space-y-0 sm:space-x-4 mb-4 sm:mb-6 lg:mb-8 px-2 sm:px-4">
         <div className={`flex items-center space-x-2 ${resumeFile ? 'text-green-400' : 'text-gray-500'}`}>
           <div className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 rounded-full flex items-center justify-center shadow-lg transform transition-all duration-300 ${resumeFile ? 'bg-green-500/20 scale-110 shadow-green-500/25' : 'bg-gray-700/50'}`}>
-            {resumeFile ? <CheckCircle size={window.innerWidth < 640 ? 20 : 24} /> : <FileText size={window.innerWidth < 640 ? 20 : 24} />}
+            {resumeFile ? <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6" /> : <FileText className="w-5 h-5 sm:w-6 sm:h-6" />}
           </div>
           <span className="font-medium text-xs sm:text-sm lg:text-base">Upload Resume</span>
         </div>
@@ -151,7 +151,7 @@ const ResumeScoreChecker = () => {
         
         <div className={`flex items-center space-x-2 ${jobDescription ? 'text-green-400' : 'text-gray-500'}`}>
           <div className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 rounded-full flex items-center justify-center shadow-lg transform transition-all duration-300 ${jobDescription ? 'bg-green-500/20 scale-110 shadow-green-500/25' : 'bg-gray-700/50'}`}>
-            {jobDescription ? <CheckCircle size={window.innerWidth < 640 ? 20 : 24} /> : <Briefcase size={window.innerWidth < 640 ? 20 : 24} />}
+            {jobDescription ? <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6" /> : <Briefcase className="w-5 h-5 sm:w-6 sm:h-6" />}
           </div>
           <span className="font-medium text-xs sm:text-sm lg:text-base">Job Description</span>
         </div>
@@ -160,7 +160,7 @@ const ResumeScoreChecker = () => {
         
         <div className={`flex items-center space-x-2 ${analysis ? 'text-green-400' : 'text-gray-500'}`}>
           <div className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 rounded-full flex items-center justify-center shadow-lg transform transition-all duration-300 ${analysis ? 'bg-green-500/20 scale-110 shadow-green-500/25' : 'bg-gray-700/50'}`}>
-            {analysis ? <CheckCircle size={window.innerWidth < 640 ? 20 : 24} /> : <Brain size={window.innerWidth < 640 ? 20 : 24} />}
+            {analysis ? <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6" /> : <Brain className="w-5 h-5 sm:w-6 sm:h-6" />}
           </div>
           <span className="font-medium text-xs sm:text-sm lg:text-base">AI Analysis</span>
         </div>

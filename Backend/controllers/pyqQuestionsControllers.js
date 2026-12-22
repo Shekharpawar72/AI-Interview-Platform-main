@@ -1,40 +1,69 @@
 import pyqQuestionsModel from "../models/pyqQuestionsModel.js";
 
+const VALID_ROLES = new Set(["Tech", "Non-Tech"]);
+const VALID_ROUNDS = new Set(["Coding", "Interview"]);
+
 /* ================= ADMIN UPLOAD ================= */
 export const uploadQuestions = async (req, res) => {
   try {
-    const data = req.body;
+    const { company, role, round, timeRange, questions, college } = req.body;
 
-    if (!data.questions || data.questions.length === 0) {
-      return res.status(400).json({ message: "No questions provided" });
+    const cleanedQuestions = Array.isArray(questions)
+      ? questions.map((q) => String(q).trim()).filter(Boolean)
+      : [];
+
+    if (
+      !company?.trim() ||
+      !VALID_ROLES.has(role) ||
+      !VALID_ROUNDS.has(round) ||
+      !timeRange?.trim() ||
+      cleanedQuestions.length === 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid company, role, round, time range, and questions.",
+      });
     }
 
-    const saved = await pyqQuestionsModel.create(data);
+    const saved = await pyqQuestionsModel.create({
+      college: college?.trim() || "IPS Academy",
+      company: company.trim(),
+      role,
+      round,
+      timeRange: timeRange.trim(),
+      questions: cleanedQuestions,
+    });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Questions uploaded successfully",
-      data: saved
+      data: saved,
     });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, message: error.message });
   }
 };
 
 /* ================= STUDENT FETCH ================= */
 export const getQuestions = async (req, res) => {
   try {
-    const { company, role, round } = req.query;
+    const { company, role, round, limit } = req.query;
 
-    let filter = {};
-    if (company) filter.company = company;
-    if (role) filter.role = role;
-    if (round) filter.round = round;
+    const filter = {};
+    if (company?.trim()) filter.company = company.trim();
+    if (role?.trim()) filter.role = role.trim();
+    if (round?.trim()) filter.round = round.trim();
 
-    const questions = await pyqQuestionsModel.find(filter).sort({ createdAt: -1 });
+    const parsedLimit = Math.min(Math.max(Number(limit) || 100, 1), 200);
 
-    res.json({ success: true, data: questions });
+    const questions = await pyqQuestionsModel
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .limit(parsedLimit)
+      .lean();
+
+    return res.json({ success: true, data: questions });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, message: error.message });
   }
 };

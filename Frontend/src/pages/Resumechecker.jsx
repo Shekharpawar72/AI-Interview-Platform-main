@@ -1,9 +1,7 @@
-import React from "react";
-import myLogo from "../assets/resumeimgage.png";
-import cardImage1 from "../assets/card-1.svg"; 
-import cardImage2 from "../assets/card-2.svg";
 import { useNavigate } from "react-router-dom";
-import ResumeScoreChecker from "../components/ResumeScoreChecker";
+import myLogo from "../assets/resumeimgage.png";
+import cardImage1 from "../assets/card-1.svg";
+import cardImage2 from "../assets/card-2.svg";
 
 export default function ATSMainSection() {
      const navigate = useNavigate();
@@ -37,6 +35,8 @@ export default function ATSMainSection() {
             <img
               src={myLogo}
               alt="ATS Illustration"
+              loading="lazy"
+              decoding="async"
               className="w-92 drop-shadow-2xl  animate-pulse transform transition-transform duration-300 hover:scale-105 hover:drop-shadow-[0_10px_25px_rgba(59,130,246,0.7)]"
             />
           </div>
@@ -56,6 +56,8 @@ export default function ATSMainSection() {
             <img
               src={cardImage1}
               alt="Keyword Match"
+              loading="lazy"
+              decoding="async"
               className="w-20 h-20 object-contain z-10"
             />
             {/* Right Content */}
@@ -83,6 +85,8 @@ export default function ATSMainSection() {
             <img
               src={cardImage2}
               alt="Optimization Tips"
+              loading="lazy"
+              decoding="async"
               className="w-20 h-20 object-contain z-10"
             />
             {/* Right Content */}

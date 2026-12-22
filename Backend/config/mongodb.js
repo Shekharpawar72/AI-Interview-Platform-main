@@ -1,19 +1,17 @@
-// import mongoose from "mongoose";
-
-// const connectDB = async () =>{
-
-//     mongoose.connection.on('connected' , () => console.log("Database Connected"));
-
-//     await mongoose.connect(`${process.env.MONGODB_URI}/AI-Interview`)
-// }
-
-// export default connectDB;
-
 import mongoose from "mongoose";
 
 const connectDB = async () => {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    throw new Error("MONGODB_URI environment variable is not defined.");
+  }
+
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
+    await mongoose.connect(uri, {
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+    });
 
     console.log("MongoDB connected successfully");
   } catch (error) {

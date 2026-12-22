@@ -5,12 +5,13 @@ const InterviewFormSchema = new mongoose.Schema(
   {
     userId: {
       type: Schema.Types.ObjectId,
-      ref: "user", // Should match your UserModel collection name
+      ref: "user",
       required: true,
     },
     company: {
       type: String,
       required: true,
+      trim: true,
     },
     jobRole: {
       type: String,
@@ -20,10 +21,12 @@ const InterviewFormSchema = new mongoose.Schema(
     jobExperience: {
       type: Number,
       required: true,
+      min: 0,
     },
     duration: {
-      type: Number, // Changed from String to Number
+      type: Number,
       required: true,
+      min: 1,
     },
     difficulty: {
       type: String,
@@ -33,24 +36,29 @@ const InterviewFormSchema = new mongoose.Schema(
     techStack: {
       type: String,
       required: true,
+      trim: true,
     },
     isCompleted: {
       type: Boolean,
       default: false,
     },
-    // Add resumePath to the schema
     resumePath: {
       type: String,
       required: true,
     },
     status: {
-    type: String,
-    enum: ['pending', 'completed'], // Use enum for defined states
-    default: 'pending'
-  },
+      type: String,
+      enum: ["pending", "completed"],
+      default: "pending",
+    },
   },
   { timestamps: true }
 );
 
-const InterviewModel = mongoose.models.interviews || mongoose.model('interviews', InterviewFormSchema);
+// Compound index for fast dashboard history queries
+InterviewFormSchema.index({ userId: 1, status: 1, createdAt: -1 });
+
+const InterviewModel =
+  mongoose.models.interviews ||
+  mongoose.model("interviews", InterviewFormSchema);
 export default InterviewModel;

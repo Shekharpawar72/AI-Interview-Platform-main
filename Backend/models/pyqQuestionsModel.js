@@ -1,44 +1,45 @@
- import mongoose from "mongoose";
+import mongoose from "mongoose";
+
 const questionSchema = new mongoose.Schema(
   {
     college: {
       type: String,
-      default: "IPS Academy"
+      default: "IPS Academy",
+      trim: true,
     },
-
     company: {
       type: String,
-      required: true
+      required: true,
+      trim: true,
     },
-
     role: {
       type: String,
       enum: ["Tech", "Non-Tech"],
-      required: true
+      required: true,
     },
-
     round: {
       type: String,
       enum: ["Coding", "Interview"],
-      required: true
+      required: true,
     },
-
     timeRange: {
-      type: String, // 15 Days, 1 Month etc.
-      required: true
+      type: String,
+      required: true,
+      trim: true,
     },
-
     questions: {
       type: [String],
-      required: true
+      required: true,
     },
-
     uploadedAt: {
       type: Date,
-      default: Date.now
-    }
+      default: Date.now,
+    },
   },
   { timestamps: true }
 );
 
-export default mongoose.model("pyqQuestions", questionSchema);
+questionSchema.index({ company: 1, role: 1, round: 1, createdAt: -1 });
+
+export default mongoose.models.pyqQuestions ||
+  mongoose.model("pyqQuestions", questionSchema);

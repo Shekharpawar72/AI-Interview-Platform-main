@@ -1,21 +1,20 @@
 
-import React, { useEffect, useRef, useState, useContext} from "react";
+import { useEffect, useRef, useState, useContext } from "react";
 import { gsap } from "gsap";
-import { Menu, X , User} from "lucide-react";
-import { Link, useNavigate } from "react-router-dom"; // ✅ import router tools
+import { Menu, X, User } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { AppContext } from "../../context/AppContext";
-import Dashboard from './Dashboard.jsx'
 import "./Navbar.css";
 
 export default function Navbar() {
-  const {isLoggedIn , user , setIsLoggedIn , setUser} = useContext(AppContext);
+  const { isLoggedIn, user } = useContext(AppContext);
   const borderRef = useRef(null);
   const mobileMenuRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
-    gsap.to(borderRef.current, {
+    const borderTween = gsap.to(borderRef.current, {
       backgroundPosition: "200% center",
       duration: 4,
       ease: "none",
@@ -23,6 +22,10 @@ export default function Navbar() {
     });
 
     gsap.set(mobileMenuRef.current, { x: "100%" });
+
+    return () => {
+      borderTween.kill();
+    };
   }, []);
 
   useEffect(() => {
