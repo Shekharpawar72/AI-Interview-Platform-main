@@ -12,7 +12,7 @@ const navItems = [
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { user, setUser, logout, backendUrl, isLoading } =
+  const { user, setUser, logout, backendUrl, isLoading, getAuthHeaders } =
     useContext(AppContext);
   const [active, setActive] = useState("Dashboard");
   const [profilePicPreview, setProfilePicPreview] = useState(null);
@@ -76,6 +76,7 @@ export default function Dashboard() {
         const response = await fetch(
           `${backendUrl}/api/interview/my-interviews`,
           {
+            headers: getAuthHeaders(),
             credentials: "include",
             signal: controller.signal,
           }
@@ -95,7 +96,7 @@ export default function Dashboard() {
     fetchInterviews();
 
     return () => controller.abort();
-  }, [user, backendUrl]);
+  }, [user, backendUrl, getAuthHeaders]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -109,6 +110,7 @@ export default function Dashboard() {
       const response = await fetch(
         `${backendUrl}/api/feedback/${interviewId}`,
         {
+          headers: getAuthHeaders(),
           credentials: "include",
         }
       );
@@ -161,6 +163,7 @@ export default function Dashboard() {
 
         const picResponse = await fetch(`${backendUrl}/api/user/upload-pic`, {
           method: "POST",
+          headers: getAuthHeaders(),
           credentials: "include",
           body: picFormData,
         });
@@ -174,7 +177,10 @@ export default function Dashboard() {
 
       const response = await fetch(`${backendUrl}/api/user/updateUser`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders(),
+        },
         credentials: "include",
         body: JSON.stringify(dataToUpdate),
       });

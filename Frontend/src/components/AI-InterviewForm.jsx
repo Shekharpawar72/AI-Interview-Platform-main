@@ -6,7 +6,8 @@ import TravellingLine from '../components/custom/TravellingLine';
 
 export default function AIInterviewForm() {
   const navigate = useNavigate();
-  const {backendUrl, isLoggedIn} = useContext(AppContext);
+  const { backendUrl, isLoggedIn, getAuthHeaders, setIsLoggedIn, setUser, setAuthToken } =
+    useContext(AppContext);
 
 
   const [formData, setFormData] = useState({
@@ -95,18 +96,28 @@ export default function AIInterviewForm() {
     try {
       const response = await fetch(`${backendUrl}/api/interview/submitForm`, {
         method: "POST",
+        headers: getAuthHeaders(),
         body: data,
         credentials: "include",
       });
 
-      if (!response.ok) {
-        const errorData = await response.text();
-        console.error("Server responded with an error:", errorData);
-        throw new Error(`Form submission failed with status: ${response.status}`);
+      const result = await response.json().catch(() => ({}));
+
+      if (response.status === 401) {
+        setAuthToken("");
+        setIsLoggedIn(false);
+        setUser(null);
+        alert("Your session expired. Please sign in again.");
+        navigate("/signin");
+        return;
       }
 
-      const result = await response.json();
-      console.log("Success:", result);
+      if (!response.ok || !result.success) {
+        console.error("Server responded with an error:", result);
+        throw new Error(
+          result.message || `Form submission failed with status: ${response.status}`
+        );
+      }
 
       navigate("/rules", { state: { questions: result.questions, duration: formData.duration , sessionId: result.sessionId  } });
     } catch (error) {

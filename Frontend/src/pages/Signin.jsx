@@ -4,7 +4,8 @@ import { Eye, EyeOff } from "lucide-react";
 import { AppContext } from "../context/AppContext";
 
 function Signin({ onToggle }) {
-  const { backendUrl, setIsLoggedIn, setUser } = useContext(AppContext);
+  const { backendUrl, setIsLoggedIn, setUser, setAuthToken } =
+    useContext(AppContext);
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -49,6 +50,7 @@ function Signin({ onToggle }) {
       const data = await response.json();
 
       if (data.success) {
+        if (data.token) setAuthToken(data.token);
         alert("Login successful!");
         setIsLoggedIn(true);
         setUser(data.user);

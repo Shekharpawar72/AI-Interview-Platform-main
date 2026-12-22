@@ -4,8 +4,20 @@ import UserModel from "../models/userModel.js";
 const SENSITIVE_USER_FIELDS =
   "-password -verifyOtp -verifyOtpExpiresAt -resetOtp -resetOtpExpires";
 
+const extractToken = (req) => {
+  if (req.cookies?.token) {
+    return req.cookies.token;
+  }
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  return null;
+};
+
 const authMiddleware = async (req, res, next) => {
-  const { token } = req.cookies;
+  const token = extractToken(req);
 
   if (!token) {
     return res

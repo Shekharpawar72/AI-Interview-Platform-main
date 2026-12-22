@@ -3,7 +3,8 @@ import { useNavigate, Link } from "react-router-dom";
 import { AppContext } from "../context/AppContext.jsx";
 
 function Signup({ onToggle }) {
-  const { backendUrl, setIsLoggedIn, setUser } = useContext(AppContext);
+  const { backendUrl, setIsLoggedIn, setUser, setAuthToken } =
+    useContext(AppContext);
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -75,6 +76,7 @@ function Signup({ onToggle }) {
         return;
       }
 
+      if (data.token) setAuthToken(data.token);
       alert("Signup successful!");
       setIsLoggedIn(true);
       setUser(data.user);

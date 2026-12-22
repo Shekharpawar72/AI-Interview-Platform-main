@@ -19,7 +19,7 @@ const formatTime = (seconds) => {
 };
 
 export default function InterviewPanel() {
-  const { backendUrl } = useContext(AppContext);
+  const { backendUrl, getAuthHeaders } = useContext(AppContext);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -259,6 +259,7 @@ export default function InterviewPanel() {
           credentials: "include",
           headers: {
             "Content-Type": "application/json",
+            ...getAuthHeaders(),
           },
           body: JSON.stringify({ transcript }),
         }

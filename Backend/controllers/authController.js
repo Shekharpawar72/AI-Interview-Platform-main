@@ -4,11 +4,17 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import transporter from "../config/nodemailer.js";
 
-const getCookieOptions = () => ({
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: process.env.NODE_ENV === "production" ? "none" : "strict",
-});
+const isCrossSiteCookieEnv = () =>
+  process.env.NODE_ENV === "production" || process.env.RENDER === "true";
+
+const getCookieOptions = () => {
+  const crossSite = isCrossSiteCookieEnv();
+  return {
+    httpOnly: true,
+    secure: crossSite,
+    sameSite: crossSite ? "none" : "lax",
+  };
+};
 
 const sanitizeUser = (user) => ({
   _id: user._id,
@@ -73,6 +79,7 @@ export const signup = async (req, res) => {
 
     return res.status(201).json({
       success: true,
+      token,
       user: sanitizeUser(user),
     });
   } catch (error) {
@@ -125,6 +132,7 @@ export const signin = async (req, res) => {
 
     return res.json({
       success: true,
+      token,
       user: sanitizeUser(user),
     });
   } catch (error) {
