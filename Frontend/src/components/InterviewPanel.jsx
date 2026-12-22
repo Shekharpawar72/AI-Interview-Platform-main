@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback , useContext } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 // Import LoaderCircle for a better user experience
 import { PhoneOff, Mic, MicOff, Volume2, LoaderCircle, ShieldAlert } from "lucide-react";
 import Interviewpanel from "../assets/Interviewpanel.mp4";
+import { AppContext } from "../context/AppContext";
 
 export default function InterviewPanel() {
+  const { backendUrl } = useContext(AppContext);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -249,11 +251,13 @@ export default function InterviewPanel() {
     }
 
     // 5. Perform the API call within a try...catch...finally block for robust error handling.
+    /////api/feedback/${sessionId}/analyze
     try {
       const response = await fetch(
-        `/api/feedback/${sessionId}/analyze`,
+        `${backendUrl}/api/feedback/${sessionId}/analyze`,  
         {
           method: 'POST',
+            credentials: "include",
           headers: {
             'Content-Type': 'application/json',
           },
