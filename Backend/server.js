@@ -1,4 +1,3 @@
-import dns from "node:dns";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -15,11 +14,6 @@ import feedbackRoutes from "./routes/feedbackroutes.js";
 import contactRouter from "./routes/contactUs.js";
 import pyqQuestionsRoutes from "./routes/pyqQuestionsRoutes.js";
 import { globalLimiter } from "./middlewares/rateLimiter.js";
-
-// Opt-in custom DNS override for environments where system DNS fails on Atlas SRV lookups
-if (process.env.USE_CUSTOM_DNS === "true") {
-  dns.setServers(["8.8.8.8", "8.8.4.4"]);
-}
 
 // Ensure local uploads directory exists
 const uploadsDir = path.resolve("uploads");
